@@ -41,6 +41,9 @@ func (s *State) Begin(commandID string) int64 {
 func (s *State) Accept(proof Proof) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if proof.CommandID != s.activeCommand || proof.Epoch != s.epoch {
+		return false
+	}
 	s.proof = proof
 	return true
 }
