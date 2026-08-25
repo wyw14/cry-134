@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DryDock · 作业控制</title>
+<style>
+:root{color-scheme:dark;--bg:#101417;--panel:#181e22;--line:#2d383e;--text:#e8eef1;--muted:#94a4ac;--green:#45c58a;--amber:#e7b64c;--red:#f16f65;--blue:#5bb2e8}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,Segoe UI,sans-serif;letter-spacing:0}header{height:56px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:28px;background:#12181b}strong{font-size:17px}nav{display:flex;gap:18px}a{color:var(--muted);text-decoration:none}a.active,a:hover{color:var(--text)}main{max-width:1180px;margin:auto;padding:24px}.toolbar{display:flex;justify-content:space-between;gap:16px;align-items:end;margin-bottom:18px}.toolbar h1{font-size:22px;margin:0}.toolbar p{margin:3px 0 0;color:var(--muted)}form{display:flex;gap:8px}input,select,button{height:36px;border:1px solid var(--line);background:#11171a;color:var(--text);padding:0 11px;border-radius:4px}button{background:#256d93;border-color:#398cb8;cursor:pointer}button.secondary{background:#232c31;border-color:#3a474e}table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line)}th,td{text-align:left;padding:12px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--muted);font-weight:600;background:#151b1f}.phase{display:inline-flex;align-items:center;gap:7px}.dot{width:8px;height:8px;border-radius:50%;background:var(--green)}.empty{padding:44px;text-align:center;color:var(--muted)}.actions{display:flex;gap:6px}.actions button{height:28px;padding:0 8px;font-size:12px}.status{min-height:24px;margin-top:12px;color:var(--muted)}@media(max-width:760px){header{padding:0 14px;gap:14px}nav{overflow:auto}.toolbar{align-items:stretch;flex-direction:column}form{flex-wrap:wrap}table{display:block;overflow:auto}main{padding:16px}}
+</style>
+</head>
+<body>
+<header><strong>DryDock</strong><nav><a class="active" href="/operations">作业</a><a href="/equipment">设备</a><a href="/interlocks">联锁</a><a href="/incidents">事件</a></nav></header>
+<main><div class="toolbar"><div><h1>进出坞作业</h1><p>当前作业代际、阶段与控制动作</p></div><form id="create"><input id="vessel" required placeholder="船名"><button>创建进坞作业</button></form></div><table><thead><tr><th>船舶 / 作业</th><th>阶段</th><th>代际</th><th>最近更新</th><th>控制</th></tr></thead><tbody id="rows"></tbody></table><div class="status" id="status"></div></main>
+<script>
+const rows=document.querySelector('#rows'),status=document.querySelector('#status');
+async function request(url,options){const response=await fetch(url,options);const data=await response.json();if(!response.ok)throw new Error(data.error||'请求失败');return data}
+function short(id){return id?`${id.slice(0,8)}…`:'—'}
+function render(items){rows.innerHTML=items.length?'':'<tr><td colspan="5" class="empty">尚无作业，创建后即可进入设备准备。</td></tr>';for(const item of items){const tr=document.createElement('tr');tr.innerHTML=`<td><b>${item.vessel}</b><br><small>${short(item.id)}</small></td><td><span class="phase"><i class="dot"></i>${item.phase}</span>${item.alarm?`<br><small style="color:var(--red)">${item.alarm}</small>`:''}</td><td>${item.generation}</td><td>${new Date(item.updated_at).toLocaleString()}</td><td><div class="actions"><button data-action="dewater">排水</button><button class="secondary" data-action="refloat">复浮</button><button class="secondary" data-action="suspend">中止</button></div></td>`;tr.querySelectorAll('button').forEach(button=>button.onclick=()=>act(item.id,button.dataset.action));rows.appendChild(tr)}}
+async function load(){try{const data=await request('/api/operations');render(data.operations);status.textContent=`已同步 ${data.operations.length} 个作业`}catch(error){status.textContent=error.message}}
+async function act(id,action){try{const options={method:'POST',headers:{'Content-Type':'application/json'}};if(action==='suspend')options.body=JSON.stringify({reason:'operator initiated hold'});await request(`/api/operations/${id}/${action}`,options);await load()}catch(error){status.textContent=error.message}}
+document.querySelector('#create').onsubmit=async event=>{event.preventDefault();try{await request('/api/operations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({vessel:document.querySelector('#vessel').value})});event.target.reset();await load()}catch(error){status.textContent=error.message}};load();setInterval(load,5000);
+</script>
+</body>
+</html>
