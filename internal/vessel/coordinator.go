@@ -28,15 +28,12 @@ func (c *Coordinator) Transfer(ctx context.Context, source, target string) error
 	}
 	current := BallastState{SourceTank: source, TargetTank: target, SourceOpen: true, UpdatedAt: time.Now().UTC()}
 	c.state.SetBallast(current)
-	if err := c.driver.Open(ctx, target); err != nil {
-		return err
-	}
-	current.TargetOpen = true
-	c.state.SetBallast(current)
+	// Isolate the source path, then confirm flow has returned to zero before energizing the target branch.
 	if err := c.driver.Close(ctx, source); err != nil {
 		return err
 	}
 	current.SourceOpen = false
+	current.UpdatedAt = time.Now().UTC()
 	c.state.SetBallast(current)
 	flow, err := c.driver.Flow(ctx, source)
 	if err != nil {
@@ -45,6 +42,10 @@ func (c *Coordinator) Transfer(ctx context.Context, source, target string) error
 	if math.Abs(flow) > 0.01 {
 		return errors.New("source ballast flow has not stopped")
 	}
+	if err := c.driver.Open(ctx, target); err != nil {
+		return err
+	}
+	current.TargetOpen = true
 	current.Flow = flow
 	current.UpdatedAt = time.Now().UTC()
 	c.state.SetBallast(current)
