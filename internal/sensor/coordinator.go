@@ -28,7 +28,7 @@ func (w *EqualizationWindow) Observe(sample Sample, equal bool) bool {
 		w.revision = ""
 		return false
 	}
-	if w.revision != sample.Revision {
+	if w.revision != sample.Revision || (!w.last.IsZero() && sample.At.Sub(w.last) > w.maximumGap) {
 		w.first = sample.At
 		w.revision = sample.Revision
 	}
