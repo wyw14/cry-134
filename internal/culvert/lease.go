@@ -33,19 +33,14 @@ func (m *Manager) Acquire(operationID string, generation int64, direction string
 		return Lease{}, errors.New("invalid culvert direction")
 	}
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.active.ID != "" && now.Before(m.active.ExpiresAt) {
 		if m.active.OperationID == operationID && m.active.Generation == generation && m.active.Direction == direction {
 			m.active.ExpiresAt = now.Add(m.ttl)
-			m.mu.Unlock()
 			return m.active, nil
 		}
-		m.mu.Unlock()
 		return Lease{}, errors.New("culvert is owned by another flow")
 	}
-	m.mu.Unlock()
-	time.Sleep(time.Millisecond)
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.nextFence++
 	m.active = Lease{ID: uuid.NewString(), OperationID: operationID, Generation: generation, Direction: direction, Fence: m.nextFence, ExpiresAt: now.Add(m.ttl)}
 	return m.active, nil
